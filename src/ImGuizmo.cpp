@@ -31,6 +31,10 @@
 #include "imgui_internal.h"
 #include "ImGuizmo.h"
 
+#include <cfloat>
+#include <cmath>
+#include <limits>
+
 #if defined(_MSC_VER) || defined(__MINGW32__)
 #include <malloc.h>
 #endif
@@ -198,16 +202,19 @@ namespace IMGUIZMO_NAMESPACE
    template <typename T> T min(T x, T y) { return (x < y) ? x : y; }
    template <typename T> bool IsWithin(T x, T y, T z) { return (x >= y) && (x <= z); }
 
-   struct matrix_t;
-   struct vec_t
+   template <typename T>
+   struct matrix_t_impl;
+
+   template <typename T>
+   struct vec_t_impl
    {
    public:
-      float x, y, z, w;
+      T x, y, z, w;
 
-      vec_t() = default;
-      vec_t(float _x, float _y, float _z, float _w = 0.f) : x(_x), y(_y), z(_z), w(_w) {}
+      vec_t_impl() = default;
+      vec_t_impl(T _x, T _y, T _z, T _w = static_cast<T>(0)) : x(_x), y(_y), z(_z), w(_w) {}
 
-      void Lerp(const vec_t& v, float t)
+      void Lerp(const vec_t_impl& v, T t)
       {
          x += (v.x - x) * t;
          y += (v.y - y) * t;
@@ -215,30 +222,36 @@ namespace IMGUIZMO_NAMESPACE
          w += (v.w - w) * t;
       }
 
-      void Set(float v) { x = y = z = w = v; }
-      void Set(float _x, float _y, float _z = 0.f, float _w = 0.f) { x = _x; y = _y; z = _z; w = _w; }
+      void Set(T v) { x = y = z = w = v; }
+      void Set(T _x, T _y, T _z = static_cast<T>(0), T _w = static_cast<T>(0)) { x = _x; y = _y; z = _z; w = _w; }
 
-      vec_t& operator -= (const vec_t& v) { x -= v.x; y -= v.y; z -= v.z; w -= v.w; return *this; }
-      vec_t& operator += (const vec_t& v) { x += v.x; y += v.y; z += v.z; w += v.w; return *this; }
-      vec_t& operator *= (const vec_t& v) { x *= v.x; y *= v.y; z *= v.z; w *= v.w; return *this; }
-      vec_t& operator *= (float v) { x *= v;    y *= v;    z *= v;    w *= v;    return *this; }
+      vec_t_impl& operator -= (const vec_t_impl& v) { x -= v.x; y -= v.y; z -= v.z; w -= v.w; return *this; }
+      vec_t_impl& operator += (const vec_t_impl& v) { x += v.x; y += v.y; z += v.z; w += v.w; return *this; }
+      vec_t_impl& operator *= (const vec_t_impl& v) { x *= v.x; y *= v.y; z *= v.z; w *= v.w; return *this; }
+      vec_t_impl& operator *= (T v) { x *= v; y *= v; z *= v; w *= v; return *this; }
 
-      vec_t operator * (float f) const;
-      vec_t operator - () const;
-      vec_t operator - (const vec_t& v) const;
-      vec_t operator + (const vec_t& v) const;
-      vec_t operator * (const vec_t& v) const;
+      vec_t_impl operator * (T f) const;
+      vec_t_impl operator - () const;
+      vec_t_impl operator - (const vec_t_impl& v) const;
+      vec_t_impl operator + (const vec_t_impl& v) const;
+      vec_t_impl operator * (const vec_t_impl& v) const;
 
-      const vec_t& operator + () const { return (*this); }
-      float Length() const { return sqrtf(x * x + y * y + z * z); };
-      float LengthSq() const { return (x * x + y * y + z * z); };
-      vec_t Normalize() { (*this) *= (1.f / ( Length() > FLT_EPSILON ? Length() : FLT_EPSILON ) ); return (*this); }
-      vec_t Normalize(const vec_t& v) { this->Set(v.x, v.y, v.z, v.w); this->Normalize(); return (*this); }
-      vec_t Abs() const;
-
-      void Cross(const vec_t& v)
+      const vec_t_impl& operator + () const { return (*this); }
+      T Length() const { return static_cast<T>(std::sqrt(x * x + y * y + z * z)); }
+      T LengthSq() const { return (x * x + y * y + z * z); }
+      vec_t_impl Normalize()
       {
-         vec_t res;
+         const T epsilon = std::numeric_limits<T>::epsilon();
+         const T length = Length();
+         (*this) *= (static_cast<T>(1) / (length > epsilon ? length : epsilon));
+         return (*this);
+      }
+      vec_t_impl Normalize(const vec_t_impl& v) { this->Set(v.x, v.y, v.z, v.w); this->Normalize(); return (*this); }
+      vec_t_impl Abs() const;
+
+      void Cross(const vec_t_impl& v)
+      {
+         vec_t_impl res;
          res.x = y * v.z - z * v.y;
          res.y = z * v.x - x * v.z;
          res.z = x * v.y - y * v.x;
@@ -246,168 +259,219 @@ namespace IMGUIZMO_NAMESPACE
          x = res.x;
          y = res.y;
          z = res.z;
-         w = 0.f;
+         w = static_cast<T>(0);
       }
 
-      void Cross(const vec_t& v1, const vec_t& v2)
+      void Cross(const vec_t_impl& v1, const vec_t_impl& v2)
       {
          x = v1.y * v2.z - v1.z * v2.y;
          y = v1.z * v2.x - v1.x * v2.z;
          z = v1.x * v2.y - v1.y * v2.x;
-         w = 0.f;
+         w = static_cast<T>(0);
       }
 
-      float Dot(const vec_t& v) const
+      T Dot(const vec_t_impl& v) const
       {
          return (x * v.x) + (y * v.y) + (z * v.z) + (w * v.w);
       }
 
-      float Dot3(const vec_t& v) const
+      T Dot3(const vec_t_impl& v) const
       {
          return (x * v.x) + (y * v.y) + (z * v.z);
       }
 
-      void Transform(const matrix_t& matrix);
-      void Transform(const vec_t& s, const matrix_t& matrix);
+      void Transform(const matrix_t_impl<T>& matrix);
+      void Transform(const vec_t_impl& s, const matrix_t_impl<T>& matrix);
 
-      void TransformVector(const matrix_t& matrix);
-      void TransformPoint(const matrix_t& matrix);
-      void TransformVector(const vec_t& v, const matrix_t& matrix) { (*this) = v; this->TransformVector(matrix); }
-      void TransformPoint(const vec_t& v, const matrix_t& matrix) { (*this) = v; this->TransformPoint(matrix); }
+      void TransformVector(const matrix_t_impl<T>& matrix);
+      void TransformPoint(const matrix_t_impl<T>& matrix);
+      void TransformVector(const vec_t_impl& v, const matrix_t_impl<T>& matrix) { (*this) = v; this->TransformVector(matrix); }
+      void TransformPoint(const vec_t_impl& v, const matrix_t_impl<T>& matrix) { (*this) = v; this->TransformPoint(matrix); }
 
-      float& operator [] (size_t index) { return ((float*)&x)[index]; }
-      const float& operator [] (size_t index) const { return ((float*)&x)[index]; }
-      bool operator!=(const vec_t& other) const { return memcmp(this, &other, sizeof(vec_t)) != 0; }
+      T& operator [] (size_t index) { return ((T*)&x)[index]; }
+      const T& operator [] (size_t index) const { return ((T*)&x)[index]; }
+      bool operator!=(const vec_t_impl& other) const { return memcmp(this, &other, sizeof(vec_t_impl<T>)) != 0; }
    };
 
-   vec_t makeVect(float _x, float _y, float _z = 0.f, float _w = 0.f) { vec_t res; res.x = _x; res.y = _y; res.z = _z; res.w = _w; return res; }
-   vec_t makeVect(ImVec2 v) { vec_t res; res.x = v.x; res.y = v.y; res.z = 0.f; res.w = 0.f; return res; }
-   vec_t vec_t::operator * (float f) const { return makeVect(x * f, y * f, z * f, w * f); }
-   vec_t vec_t::operator - () const { return makeVect(-x, -y, -z, -w); }
-   vec_t vec_t::operator - (const vec_t& v) const { return makeVect(x - v.x, y - v.y, z - v.z, w - v.w); }
-   vec_t vec_t::operator + (const vec_t& v) const { return makeVect(x + v.x, y + v.y, z + v.z, w + v.w); }
-   vec_t vec_t::operator * (const vec_t& v) const { return makeVect(x * v.x, y * v.y, z * v.z, w * v.w); }
-   vec_t vec_t::Abs() const { return makeVect(fabsf(x), fabsf(y), fabsf(z)); }
-
-   vec_t Normalized(const vec_t& v) { vec_t res; res = v; res.Normalize(); return res; }
-   vec_t Cross(const vec_t& v1, const vec_t& v2)
+   template <typename T>
+   vec_t_impl<T> makeVectT(T _x, T _y, T _z = static_cast<T>(0), T _w = static_cast<T>(0))
    {
-      vec_t res;
-      res.x = v1.y * v2.z - v1.z * v2.y;
-      res.y = v1.z * v2.x - v1.x * v2.z;
-      res.z = v1.x * v2.y - v1.y * v2.x;
-      res.w = 0.f;
-      return res;
+      vec_t_impl<T> result;
+      result.x = _x;
+      result.y = _y;
+      result.z = _z;
+      result.w = _w;
+      return result;
    }
 
-   float Dot(const vec_t& v1, const vec_t& v2)
+   template <typename T>
+   vec_t_impl<T> makeVectT(ImVec2 v)
+   {
+      return makeVectT<T>(static_cast<T>(v.x), static_cast<T>(v.y), static_cast<T>(0), static_cast<T>(0));
+   }
+
+   using vec_t = vec_t_impl<float>;
+   using vec_t_f64 = vec_t_impl<double>;
+
+   inline vec_t makeVect(float _x, float _y, float _z = 0.f, float _w = 0.f) { return makeVectT<float>(_x, _y, _z, _w); }
+   inline vec_t makeVect(ImVec2 v) { return makeVectT<float>(v); }
+   inline vec_t_f64 makeVectF64(double _x, double _y, double _z = 0.0, double _w = 0.0) { return makeVectT<double>(_x, _y, _z, _w); }
+   inline vec_t_f64 makeVectF64(ImVec2 v) { return makeVectT<double>(v); }
+
+   template <typename T>
+   vec_t_impl<T> vec_t_impl<T>::operator * (T f) const { return makeVectT<T>(x * f, y * f, z * f, w * f); }
+
+   template <typename T>
+   vec_t_impl<T> vec_t_impl<T>::operator - () const { return makeVectT<T>(-x, -y, -z, -w); }
+
+   template <typename T>
+   vec_t_impl<T> vec_t_impl<T>::operator - (const vec_t_impl<T>& v) const { return makeVectT<T>(x - v.x, y - v.y, z - v.z, w - v.w); }
+
+   template <typename T>
+   vec_t_impl<T> vec_t_impl<T>::operator + (const vec_t_impl<T>& v) const { return makeVectT<T>(x + v.x, y + v.y, z + v.z, w + v.w); }
+
+   template <typename T>
+   vec_t_impl<T> vec_t_impl<T>::operator * (const vec_t_impl<T>& v) const { return makeVectT<T>(x * v.x, y * v.y, z * v.z, w * v.w); }
+
+   template <typename T>
+   vec_t_impl<T> vec_t_impl<T>::Abs() const { return makeVectT<T>(static_cast<T>(std::fabs(x)), static_cast<T>(std::fabs(y)), static_cast<T>(std::fabs(z))); }
+
+   template <typename T>
+   vec_t_impl<T> Normalized(const vec_t_impl<T>& v)
+   {
+      vec_t_impl<T> result = v;
+      result.Normalize();
+      return result;
+   }
+
+   template <typename T>
+   vec_t_impl<T> Cross(const vec_t_impl<T>& v1, const vec_t_impl<T>& v2)
+   {
+      vec_t_impl<T> result;
+      result.x = v1.y * v2.z - v1.z * v2.y;
+      result.y = v1.z * v2.x - v1.x * v2.z;
+      result.z = v1.x * v2.y - v1.y * v2.x;
+      result.w = static_cast<T>(0);
+      return result;
+   }
+
+   template <typename T>
+   T Dot(const vec_t_impl<T>& v1, const vec_t_impl<T>& v2)
    {
       return (v1.x * v2.x) + (v1.y * v2.y) + (v1.z * v2.z);
    }
 
-   vec_t BuildPlan(const vec_t& p_point1, const vec_t& p_normal)
+   template <typename T>
+   vec_t_impl<T> BuildPlan(const vec_t_impl<T>& point, const vec_t_impl<T>& normalInput)
    {
-      vec_t normal, res;
-      normal.Normalize(p_normal);
-      res.w = normal.Dot(p_point1);
-      res.x = normal.x;
-      res.y = normal.y;
-      res.z = normal.z;
-      return res;
+      vec_t_impl<T> normal;
+      vec_t_impl<T> result;
+      normal.Normalize(normalInput);
+      result.w = normal.Dot(point);
+      result.x = normal.x;
+      result.y = normal.y;
+      result.z = normal.z;
+      return result;
    }
 
-   struct matrix_t
+   template <typename T>
+   struct matrix_t_impl
    {
    public:
-
       union
       {
-         float m[4][4];
-         float m16[16];
+         T m[4][4];
+         T m16[16];
          struct
          {
-            vec_t right, up, dir, position;
+            vec_t_impl<T> right, up, dir, position;
          } v;
-         vec_t component[4];
+         vec_t_impl<T> component[4];
       };
 
-      operator float* () { return m16; }
-      operator const float* () const { return m16; }
-      void Translation(float _x, float _y, float _z) { this->Translation(makeVect(_x, _y, _z)); }
+      operator T* () { return m16; }
+      operator const T* () const { return m16; }
+      void Translation(T _x, T _y, T _z) { this->Translation(makeVectT<T>(_x, _y, _z)); }
 
-      void Translation(const vec_t& vt)
+      void Translation(const vec_t_impl<T>& vt)
       {
-         v.right.Set(1.f, 0.f, 0.f, 0.f);
-         v.up.Set(0.f, 1.f, 0.f, 0.f);
-         v.dir.Set(0.f, 0.f, 1.f, 0.f);
-         v.position.Set(vt.x, vt.y, vt.z, 1.f);
+         v.right.Set(static_cast<T>(1), static_cast<T>(0), static_cast<T>(0), static_cast<T>(0));
+         v.up.Set(static_cast<T>(0), static_cast<T>(1), static_cast<T>(0), static_cast<T>(0));
+         v.dir.Set(static_cast<T>(0), static_cast<T>(0), static_cast<T>(1), static_cast<T>(0));
+         v.position.Set(vt.x, vt.y, vt.z, static_cast<T>(1));
       }
 
-      void Scale(float _x, float _y, float _z)
+      void Scale(T _x, T _y, T _z)
       {
-         v.right.Set(_x, 0.f, 0.f, 0.f);
-         v.up.Set(0.f, _y, 0.f, 0.f);
-         v.dir.Set(0.f, 0.f, _z, 0.f);
-         v.position.Set(0.f, 0.f, 0.f, 1.f);
+         v.right.Set(_x, static_cast<T>(0), static_cast<T>(0), static_cast<T>(0));
+         v.up.Set(static_cast<T>(0), _y, static_cast<T>(0), static_cast<T>(0));
+         v.dir.Set(static_cast<T>(0), static_cast<T>(0), _z, static_cast<T>(0));
+         v.position.Set(static_cast<T>(0), static_cast<T>(0), static_cast<T>(0), static_cast<T>(1));
       }
-      void Scale(const vec_t& s) { Scale(s.x, s.y, s.z); }
+      void Scale(const vec_t_impl<T>& s) { Scale(s.x, s.y, s.z); }
 
-      matrix_t& operator *= (const matrix_t& mat)
+      matrix_t_impl& operator *= (const matrix_t_impl& mat)
       {
-         matrix_t tmpMat;
-         tmpMat = *this;
+         matrix_t_impl tmpMat = *this;
          tmpMat.Multiply(mat);
          *this = tmpMat;
          return *this;
       }
-      matrix_t operator * (const matrix_t& mat) const
+      matrix_t_impl operator * (const matrix_t_impl& mat) const
       {
-         matrix_t matT;
-         matT.Multiply(*this, mat);
-         return matT;
+         matrix_t_impl result;
+         result.Multiply(*this, mat);
+         return result;
       }
 
-      void Multiply(const matrix_t& matrix)
+      void Multiply(const matrix_t_impl& matrix)
       {
-         matrix_t tmp;
-         tmp = *this;
-
-         FPU_MatrixF_x_MatrixF((float*)&tmp, (float*)&matrix, (float*)this);
+         matrix_t_impl tmp = *this;
+         Multiply(tmp, matrix);
       }
 
-      void Multiply(const matrix_t& m1, const matrix_t& m2)
+      void Multiply(const matrix_t_impl& m1, const matrix_t_impl& m2)
       {
-         FPU_MatrixF_x_MatrixF((float*)&m1, (float*)&m2, (float*)this);
+         for (int row = 0; row < 4; ++row)
+         {
+            for (int col = 0; col < 4; ++col)
+            {
+               m[row][col] = m1.m[row][0] * m2.m[0][col] +
+                             m1.m[row][1] * m2.m[1][col] +
+                             m1.m[row][2] * m2.m[2][col] +
+                             m1.m[row][3] * m2.m[3][col];
+            }
+         }
       }
 
-      float GetDeterminant() const
+      T GetDeterminant() const
       {
          return m[0][0] * m[1][1] * m[2][2] + m[0][1] * m[1][2] * m[2][0] + m[0][2] * m[1][0] * m[2][1] -
             m[0][2] * m[1][1] * m[2][0] - m[0][1] * m[1][0] * m[2][2] - m[0][0] * m[1][2] * m[2][1];
       }
 
-      float Inverse(const matrix_t& srcMatrix, bool affine = false);
+      T Inverse(const matrix_t_impl& srcMatrix, bool affine = false);
       void SetToIdentity()
       {
-         v.right.Set(1.f, 0.f, 0.f, 0.f);
-         v.up.Set(0.f, 1.f, 0.f, 0.f);
-         v.dir.Set(0.f, 0.f, 1.f, 0.f);
-         v.position.Set(0.f, 0.f, 0.f, 1.f);
+         v.right.Set(static_cast<T>(1), static_cast<T>(0), static_cast<T>(0), static_cast<T>(0));
+         v.up.Set(static_cast<T>(0), static_cast<T>(1), static_cast<T>(0), static_cast<T>(0));
+         v.dir.Set(static_cast<T>(0), static_cast<T>(0), static_cast<T>(1), static_cast<T>(0));
+         v.position.Set(static_cast<T>(0), static_cast<T>(0), static_cast<T>(0), static_cast<T>(1));
       }
       void Transpose()
       {
-         matrix_t tmpm;
-         for (int l = 0; l < 4; l++)
+         matrix_t_impl tmpm;
+         for (int row = 0; row < 4; row++)
          {
-            for (int c = 0; c < 4; c++)
+            for (int col = 0; col < 4; col++)
             {
-               tmpm.m[l][c] = m[c][l];
+               tmpm.m[row][col] = m[col][row];
             }
          }
          (*this) = tmpm;
       }
 
-      void RotationAxis(const vec_t& axis, float angle);
+      void RotationAxis(const vec_t_impl<T>& axis, T angle);
 
       void OrthoNormalize()
       {
@@ -417,9 +481,13 @@ namespace IMGUIZMO_NAMESPACE
       }
    };
 
-   void vec_t::Transform(const matrix_t& matrix)
+   using matrix_t = matrix_t_impl<float>;
+   using matrix_t_f64 = matrix_t_impl<double>;
+
+   template <typename T>
+   void vec_t_impl<T>::Transform(const matrix_t_impl<T>& matrix)
    {
-      vec_t out;
+      vec_t_impl<T> out;
 
       out.x = x * matrix.m[0][0] + y * matrix.m[1][0] + z * matrix.m[2][0] + w * matrix.m[3][0];
       out.y = x * matrix.m[0][1] + y * matrix.m[1][1] + z * matrix.m[2][1] + w * matrix.m[3][1];
@@ -432,15 +500,17 @@ namespace IMGUIZMO_NAMESPACE
       w = out.w;
    }
 
-   void vec_t::Transform(const vec_t& s, const matrix_t& matrix)
+   template <typename T>
+   void vec_t_impl<T>::Transform(const vec_t_impl<T>& s, const matrix_t_impl<T>& matrix)
    {
       *this = s;
       Transform(matrix);
    }
 
-   void vec_t::TransformPoint(const matrix_t& matrix)
+   template <typename T>
+   void vec_t_impl<T>::TransformPoint(const matrix_t_impl<T>& matrix)
    {
-      vec_t out;
+      vec_t_impl<T> out;
 
       out.x = x * matrix.m[0][0] + y * matrix.m[1][0] + z * matrix.m[2][0] + matrix.m[3][0];
       out.y = x * matrix.m[0][1] + y * matrix.m[1][1] + z * matrix.m[2][1] + matrix.m[3][1];
@@ -453,9 +523,10 @@ namespace IMGUIZMO_NAMESPACE
       w = out.w;
    }
 
-   void vec_t::TransformVector(const matrix_t& matrix)
+   template <typename T>
+   void vec_t_impl<T>::TransformVector(const matrix_t_impl<T>& matrix)
    {
-      vec_t out;
+      vec_t_impl<T> out;
 
       out.x = x * matrix.m[0][0] + y * matrix.m[1][0] + z * matrix.m[2][0];
       out.y = x * matrix.m[0][1] + y * matrix.m[1][1] + z * matrix.m[2][1];
@@ -468,41 +539,40 @@ namespace IMGUIZMO_NAMESPACE
       w = out.w;
    }
 
-   float matrix_t::Inverse(const matrix_t& srcMatrix, bool affine)
+   template <typename T>
+   T matrix_t_impl<T>::Inverse(const matrix_t_impl<T>& srcMatrix, bool affine)
    {
-      float det = 0;
+      T det = static_cast<T>(0);
 
       if (affine)
       {
          det = GetDeterminant();
-         float s = 1 / det;
-         m[0][0] = (srcMatrix.m[1][1] * srcMatrix.m[2][2] - srcMatrix.m[1][2] * srcMatrix.m[2][1]) * s;
-         m[0][1] = (srcMatrix.m[2][1] * srcMatrix.m[0][2] - srcMatrix.m[2][2] * srcMatrix.m[0][1]) * s;
-         m[0][2] = (srcMatrix.m[0][1] * srcMatrix.m[1][2] - srcMatrix.m[0][2] * srcMatrix.m[1][1]) * s;
-         m[1][0] = (srcMatrix.m[1][2] * srcMatrix.m[2][0] - srcMatrix.m[1][0] * srcMatrix.m[2][2]) * s;
-         m[1][1] = (srcMatrix.m[2][2] * srcMatrix.m[0][0] - srcMatrix.m[2][0] * srcMatrix.m[0][2]) * s;
-         m[1][2] = (srcMatrix.m[0][2] * srcMatrix.m[1][0] - srcMatrix.m[0][0] * srcMatrix.m[1][2]) * s;
-         m[2][0] = (srcMatrix.m[1][0] * srcMatrix.m[2][1] - srcMatrix.m[1][1] * srcMatrix.m[2][0]) * s;
-         m[2][1] = (srcMatrix.m[2][0] * srcMatrix.m[0][1] - srcMatrix.m[2][1] * srcMatrix.m[0][0]) * s;
-         m[2][2] = (srcMatrix.m[0][0] * srcMatrix.m[1][1] - srcMatrix.m[0][1] * srcMatrix.m[1][0]) * s;
+         T scale = static_cast<T>(1) / det;
+         m[0][0] = (srcMatrix.m[1][1] * srcMatrix.m[2][2] - srcMatrix.m[1][2] * srcMatrix.m[2][1]) * scale;
+         m[0][1] = (srcMatrix.m[2][1] * srcMatrix.m[0][2] - srcMatrix.m[2][2] * srcMatrix.m[0][1]) * scale;
+         m[0][2] = (srcMatrix.m[0][1] * srcMatrix.m[1][2] - srcMatrix.m[0][2] * srcMatrix.m[1][1]) * scale;
+         m[1][0] = (srcMatrix.m[1][2] * srcMatrix.m[2][0] - srcMatrix.m[1][0] * srcMatrix.m[2][2]) * scale;
+         m[1][1] = (srcMatrix.m[2][2] * srcMatrix.m[0][0] - srcMatrix.m[2][0] * srcMatrix.m[0][2]) * scale;
+         m[1][2] = (srcMatrix.m[0][2] * srcMatrix.m[1][0] - srcMatrix.m[0][0] * srcMatrix.m[1][2]) * scale;
+         m[2][0] = (srcMatrix.m[1][0] * srcMatrix.m[2][1] - srcMatrix.m[1][1] * srcMatrix.m[2][0]) * scale;
+         m[2][1] = (srcMatrix.m[2][0] * srcMatrix.m[0][1] - srcMatrix.m[2][1] * srcMatrix.m[0][0]) * scale;
+         m[2][2] = (srcMatrix.m[0][0] * srcMatrix.m[1][1] - srcMatrix.m[0][1] * srcMatrix.m[1][0]) * scale;
          m[3][0] = -(m[0][0] * srcMatrix.m[3][0] + m[1][0] * srcMatrix.m[3][1] + m[2][0] * srcMatrix.m[3][2]);
          m[3][1] = -(m[0][1] * srcMatrix.m[3][0] + m[1][1] * srcMatrix.m[3][1] + m[2][1] * srcMatrix.m[3][2]);
          m[3][2] = -(m[0][2] * srcMatrix.m[3][0] + m[1][2] * srcMatrix.m[3][1] + m[2][2] * srcMatrix.m[3][2]);
       }
       else
       {
-         // transpose matrix
-         float src[16];
-         for (int i = 0; i < 4; ++i)
+         T src[16];
+         for (int index = 0; index < 4; ++index)
          {
-            src[i] = srcMatrix.m16[i * 4];
-            src[i + 4] = srcMatrix.m16[i * 4 + 1];
-            src[i + 8] = srcMatrix.m16[i * 4 + 2];
-            src[i + 12] = srcMatrix.m16[i * 4 + 3];
+            src[index] = srcMatrix.m16[index * 4];
+            src[index + 4] = srcMatrix.m16[index * 4 + 1];
+            src[index + 8] = srcMatrix.m16[index * 4 + 2];
+            src[index + 12] = srcMatrix.m16[index * 4 + 3];
          }
 
-         // calculate pairs for first 8 elements (cofactors)
-         float tmp[12]; // temp array for pairs
+         T tmp[12];
          tmp[0] = src[10] * src[15];
          tmp[1] = src[11] * src[14];
          tmp[2] = src[9] * src[15];
@@ -516,7 +586,6 @@ namespace IMGUIZMO_NAMESPACE
          tmp[10] = src[8] * src[13];
          tmp[11] = src[9] * src[12];
 
-         // calculate first 8 elements (cofactors)
          m16[0] = (tmp[0] * src[5] + tmp[3] * src[6] + tmp[4] * src[7]) - (tmp[1] * src[5] + tmp[2] * src[6] + tmp[5] * src[7]);
          m16[1] = (tmp[1] * src[4] + tmp[6] * src[6] + tmp[9] * src[7]) - (tmp[0] * src[4] + tmp[7] * src[6] + tmp[8] * src[7]);
          m16[2] = (tmp[2] * src[4] + tmp[7] * src[5] + tmp[10] * src[7]) - (tmp[3] * src[4] + tmp[6] * src[5] + tmp[11] * src[7]);
@@ -526,7 +595,6 @@ namespace IMGUIZMO_NAMESPACE
          m16[6] = (tmp[3] * src[0] + tmp[6] * src[1] + tmp[11] * src[3]) - (tmp[2] * src[0] + tmp[7] * src[1] + tmp[10] * src[3]);
          m16[7] = (tmp[4] * src[0] + tmp[9] * src[1] + tmp[10] * src[2]) - (tmp[5] * src[0] + tmp[8] * src[1] + tmp[11] * src[2]);
 
-         // calculate pairs for second 8 elements (cofactors)
          tmp[0] = src[2] * src[7];
          tmp[1] = src[3] * src[6];
          tmp[2] = src[1] * src[7];
@@ -540,7 +608,6 @@ namespace IMGUIZMO_NAMESPACE
          tmp[10] = src[0] * src[5];
          tmp[11] = src[1] * src[4];
 
-         // calculate second 8 elements (cofactors)
          m16[8] = (tmp[0] * src[13] + tmp[3] * src[14] + tmp[4] * src[15]) - (tmp[1] * src[13] + tmp[2] * src[14] + tmp[5] * src[15]);
          m16[9] = (tmp[1] * src[12] + tmp[6] * src[14] + tmp[9] * src[15]) - (tmp[0] * src[12] + tmp[7] * src[14] + tmp[8] * src[15]);
          m16[10] = (tmp[2] * src[12] + tmp[7] * src[13] + tmp[10] * src[15]) - (tmp[3] * src[12] + tmp[6] * src[13] + tmp[11] * src[15]);
@@ -550,61 +617,163 @@ namespace IMGUIZMO_NAMESPACE
          m16[14] = (tmp[6] * src[9] + tmp[11] * src[11] + tmp[3] * src[8]) - (tmp[10] * src[11] + tmp[2] * src[8] + tmp[7] * src[9]);
          m16[15] = (tmp[10] * src[10] + tmp[4] * src[8] + tmp[9] * src[9]) - (tmp[8] * src[9] + tmp[11] * src[10] + tmp[5] * src[8]);
 
-         // calculate determinant
          det = src[0] * m16[0] + src[1] * m16[1] + src[2] * m16[2] + src[3] * m16[3];
 
-         // calculate matrix inverse
-         float invdet = 1 / det;
-         for (int j = 0; j < 16; ++j)
+         T invdet = static_cast<T>(1) / det;
+         for (int index = 0; index < 16; ++index)
          {
-            m16[j] *= invdet;
+            m16[index] *= invdet;
          }
       }
 
       return det;
    }
 
-   void matrix_t::RotationAxis(const vec_t& axis, float angle)
+   template <typename T>
+   void matrix_t_impl<T>::RotationAxis(const vec_t_impl<T>& axis, T angle)
    {
-      float length2 = axis.LengthSq();
-      if (length2 < FLT_EPSILON)
+      const T epsilon = std::numeric_limits<T>::epsilon();
+      T length2 = axis.LengthSq();
+      if (length2 < epsilon)
       {
          SetToIdentity();
          return;
       }
 
-      vec_t n = axis * (1.f / sqrtf(length2));
-      float s = sinf(angle);
-      float c = cosf(angle);
-      float k = 1.f - c;
+      vec_t_impl<T> n = axis * (static_cast<T>(1) / static_cast<T>(std::sqrt(length2)));
+      T s = static_cast<T>(std::sin(angle));
+      T c = static_cast<T>(std::cos(angle));
+      T k = static_cast<T>(1) - c;
 
-      float xx = n.x * n.x * k + c;
-      float yy = n.y * n.y * k + c;
-      float zz = n.z * n.z * k + c;
-      float xy = n.x * n.y * k;
-      float yz = n.y * n.z * k;
-      float zx = n.z * n.x * k;
-      float xs = n.x * s;
-      float ys = n.y * s;
-      float zs = n.z * s;
+      T xx = n.x * n.x * k + c;
+      T yy = n.y * n.y * k + c;
+      T zz = n.z * n.z * k + c;
+      T xy = n.x * n.y * k;
+      T yz = n.y * n.z * k;
+      T zx = n.z * n.x * k;
+      T xs = n.x * s;
+      T ys = n.y * s;
+      T zs = n.z * s;
 
       m[0][0] = xx;
       m[0][1] = xy + zs;
       m[0][2] = zx - ys;
-      m[0][3] = 0.f;
+      m[0][3] = static_cast<T>(0);
       m[1][0] = xy - zs;
       m[1][1] = yy;
       m[1][2] = yz + xs;
-      m[1][3] = 0.f;
+      m[1][3] = static_cast<T>(0);
       m[2][0] = zx + ys;
       m[2][1] = yz - xs;
       m[2][2] = zz;
-      m[2][3] = 0.f;
-      m[3][0] = 0.f;
-      m[3][1] = 0.f;
-      m[3][2] = 0.f;
-      m[3][3] = 1.f;
+      m[2][3] = static_cast<T>(0);
+      m[3][0] = static_cast<T>(0);
+      m[3][1] = static_cast<T>(0);
+      m[3][2] = static_cast<T>(0);
+      m[3][3] = static_cast<T>(1);
    }
+
+   struct ContextF64
+   {
+      ContextF64() : mbUsing(false), mbUsingViewManipulate(false), mbEnable(true), mIsViewManipulatorHovered(false), mbUsingBounds(false)
+      {
+      }
+
+      ImDrawList* mDrawList = nullptr;
+      Style mStyle;
+
+      MODE mMode;
+      matrix_t_f64 mViewMat;
+      matrix_t_f64 mProjectionMat;
+      matrix_t_f64 mModel;
+      matrix_t_f64 mModelLocal;
+      matrix_t_f64 mModelInverse;
+      matrix_t_f64 mModelSource;
+      matrix_t_f64 mModelSourceInverse;
+      matrix_t_f64 mMVP;
+      matrix_t_f64 mMVPLocal;
+      matrix_t_f64 mViewProjection;
+
+      vec_t_f64 mModelScaleOrigin;
+      vec_t_f64 mCameraEye;
+      vec_t_f64 mCameraRight;
+      vec_t_f64 mCameraDir;
+      vec_t_f64 mCameraUp;
+      vec_t_f64 mRayOrigin;
+      vec_t_f64 mRayVector;
+
+      float  mRadiusSquareCenter = 0.0f;
+      ImVec2 mScreenSquareCenter;
+      ImVec2 mScreenSquareMin;
+      ImVec2 mScreenSquareMax;
+
+      double mScreenFactor = 0.0;
+      vec_t_f64 mRelativeOrigin;
+
+      bool mbUsing;
+      bool mbUsingViewManipulate;
+      bool mbEnable;
+      bool mbMouseOver;
+      bool mReversed;
+      bool mIsViewManipulatorHovered;
+
+      vec_t_f64 mTranslationPlan;
+      vec_t_f64 mTranslationPlanOrigin;
+      vec_t_f64 mMatrixOrigin;
+      vec_t_f64 mTranslationLastDelta;
+
+      vec_t_f64 mRotationVectorSource;
+      double mRotationAngle = 0.0;
+      double mRotationAngleOrigin = 0.0;
+
+      vec_t_f64 mScale;
+      vec_t_f64 mScaleValueOrigin;
+      vec_t_f64 mScaleLast;
+      float mSaveMousePosx = 0.0f;
+
+      bool mBelowAxisLimit[3] = {};
+      int mAxisMask = 0;
+      bool mBelowPlaneLimit[3] = {};
+      double mAxisFactor[3] = {};
+
+      double mAxisLimit = 0.0025;
+      double mPlaneLimit = 0.02;
+
+      int mCurrentOperation = 0;
+
+      float mX = 0.f;
+      float mY = 0.f;
+      float mWidth = 0.f;
+      float mHeight = 0.f;
+      float mXMax = 0.f;
+      float mYMax = 0.f;
+      float mDisplayRatio = 1.f;
+
+      bool mIsOrthographic = false;
+      bool mbOverGizmoHotspot = false;
+
+      ImGuiWindow* mAlternativeWindow = nullptr;
+      ImVector<ImGuiID> mIDStack;
+      ImGuiID mEditingID = -1;
+      OPERATION mOperation = OPERATION(0);
+
+      bool mAllowAxisFlip = true;
+      double mGizmoSizeClipSpace = 0.1;
+
+      bool mbUsingBounds;
+
+      inline ImGuiID GetCurrentID()
+      {
+         if (mIDStack.empty())
+         {
+            mIDStack.push_back(-1);
+         }
+         return mIDStack.back();
+      }
+   };
+
+   static ContextF64 gContextF64;
+   static const vec_t_f64 directionUnaryF64[3] = { makeVectF64(1.0, 0.0, 0.0), makeVectF64(0.0, 1.0, 0.0), makeVectF64(0.0, 0.0, 1.0) };
 
    ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
    //
@@ -2677,6 +2846,930 @@ namespace IMGUIZMO_NAMESPACE
       return radius < pixelRadius;
    }
 
+   static void CopyF64ToF32(const double* source, float* destination, int count)
+   {
+      for (int index = 0; index < count; ++index)
+      {
+         destination[index] = static_cast<float>(source[index]);
+      }
+   }
+
+   static void CopyF32ToF64(const float* source, double* destination, int count)
+   {
+      for (int index = 0; index < count; ++index)
+      {
+         destination[index] = static_cast<double>(source[index]);
+      }
+   }
+
+   static void CopyVecF64ToF32(const vec_t_f64& source, vec_t& destination)
+   {
+      destination.Set(static_cast<float>(source.x), static_cast<float>(source.y), static_cast<float>(source.z), static_cast<float>(source.w));
+   }
+
+   static void CopyMatrixF64ToF32(const matrix_t_f64& source, matrix_t& destination)
+   {
+      for (int index = 0; index < 16; ++index)
+      {
+         destination.m16[index] = static_cast<float>(source.m16[index]);
+      }
+   }
+
+   static void SyncManipulateConfigToF64()
+   {
+      gContextF64.mDrawList = gContext.mDrawList;
+      gContextF64.mStyle = gContext.mStyle;
+      gContextF64.mbEnable = gContext.mbEnable;
+      gContextF64.mAxisMask = gContext.mAxisMask;
+      gContextF64.mAxisLimit = gContext.mAxisLimit;
+      gContextF64.mPlaneLimit = gContext.mPlaneLimit;
+      gContextF64.mX = gContext.mX;
+      gContextF64.mY = gContext.mY;
+      gContextF64.mWidth = gContext.mWidth;
+      gContextF64.mHeight = gContext.mHeight;
+      gContextF64.mXMax = gContext.mXMax;
+      gContextF64.mYMax = gContext.mYMax;
+      gContextF64.mDisplayRatio = gContext.mDisplayRatio;
+      gContextF64.mIsOrthographic = gContext.mIsOrthographic;
+      gContextF64.mAlternativeWindow = gContext.mAlternativeWindow;
+      gContextF64.mIDStack = gContext.mIDStack;
+      gContextF64.mAllowAxisFlip = gContext.mAllowAxisFlip;
+      gContextF64.mGizmoSizeClipSpace = gContext.mGizmoSizeClipSpace;
+   }
+
+   static void SyncContextF64ToF32Shadow()
+   {
+      gContext.mDrawList = gContextF64.mDrawList;
+      gContext.mStyle = gContextF64.mStyle;
+      gContext.mMode = gContextF64.mMode;
+      CopyMatrixF64ToF32(gContextF64.mViewMat, gContext.mViewMat);
+      CopyMatrixF64ToF32(gContextF64.mProjectionMat, gContext.mProjectionMat);
+      CopyMatrixF64ToF32(gContextF64.mModel, gContext.mModel);
+      CopyMatrixF64ToF32(gContextF64.mModelLocal, gContext.mModelLocal);
+      CopyMatrixF64ToF32(gContextF64.mModelInverse, gContext.mModelInverse);
+      CopyMatrixF64ToF32(gContextF64.mModelSource, gContext.mModelSource);
+      CopyMatrixF64ToF32(gContextF64.mModelSourceInverse, gContext.mModelSourceInverse);
+      CopyMatrixF64ToF32(gContextF64.mMVP, gContext.mMVP);
+      CopyMatrixF64ToF32(gContextF64.mMVPLocal, gContext.mMVPLocal);
+      CopyMatrixF64ToF32(gContextF64.mViewProjection, gContext.mViewProjection);
+      CopyVecF64ToF32(gContextF64.mModelScaleOrigin, gContext.mModelScaleOrigin);
+      CopyVecF64ToF32(gContextF64.mCameraEye, gContext.mCameraEye);
+      CopyVecF64ToF32(gContextF64.mCameraRight, gContext.mCameraRight);
+      CopyVecF64ToF32(gContextF64.mCameraDir, gContext.mCameraDir);
+      CopyVecF64ToF32(gContextF64.mCameraUp, gContext.mCameraUp);
+      CopyVecF64ToF32(gContextF64.mRayOrigin, gContext.mRayOrigin);
+      CopyVecF64ToF32(gContextF64.mRayVector, gContext.mRayVector);
+      CopyVecF64ToF32(gContextF64.mTranslationPlan, gContext.mTranslationPlan);
+      CopyVecF64ToF32(gContextF64.mTranslationPlanOrigin, gContext.mTranslationPlanOrigin);
+      CopyVecF64ToF32(gContextF64.mMatrixOrigin, gContext.mMatrixOrigin);
+      CopyVecF64ToF32(gContextF64.mTranslationLastDelta, gContext.mTranslationLastDelta);
+      CopyVecF64ToF32(gContextF64.mRotationVectorSource, gContext.mRotationVectorSource);
+      CopyVecF64ToF32(gContextF64.mScale, gContext.mScale);
+      CopyVecF64ToF32(gContextF64.mScaleValueOrigin, gContext.mScaleValueOrigin);
+      CopyVecF64ToF32(gContextF64.mScaleLast, gContext.mScaleLast);
+      CopyVecF64ToF32(gContextF64.mRelativeOrigin, gContext.mRelativeOrigin);
+      gContext.mRadiusSquareCenter = gContextF64.mRadiusSquareCenter;
+      gContext.mScreenSquareCenter = gContextF64.mScreenSquareCenter;
+      gContext.mScreenSquareMin = gContextF64.mScreenSquareMin;
+      gContext.mScreenSquareMax = gContextF64.mScreenSquareMax;
+      gContext.mScreenFactor = static_cast<float>(gContextF64.mScreenFactor);
+      gContext.mbUsing = gContextF64.mbUsing;
+      gContext.mbUsingViewManipulate = gContextF64.mbUsingViewManipulate;
+      gContext.mbEnable = gContextF64.mbEnable;
+      gContext.mbMouseOver = gContextF64.mbMouseOver;
+      gContext.mReversed = gContextF64.mReversed;
+      gContext.mIsViewManipulatorHovered = gContextF64.mIsViewManipulatorHovered;
+      gContext.mRotationAngle = static_cast<float>(gContextF64.mRotationAngle);
+      gContext.mRotationAngleOrigin = static_cast<float>(gContextF64.mRotationAngleOrigin);
+      gContext.mSaveMousePosx = gContextF64.mSaveMousePosx;
+      for (int index = 0; index < 3; ++index)
+      {
+         gContext.mBelowAxisLimit[index] = gContextF64.mBelowAxisLimit[index];
+         gContext.mBelowPlaneLimit[index] = gContextF64.mBelowPlaneLimit[index];
+         gContext.mAxisFactor[index] = static_cast<float>(gContextF64.mAxisFactor[index]);
+      }
+      gContext.mAxisMask = gContextF64.mAxisMask;
+      gContext.mAxisLimit = static_cast<float>(gContextF64.mAxisLimit);
+      gContext.mPlaneLimit = static_cast<float>(gContextF64.mPlaneLimit);
+      gContext.mCurrentOperation = gContextF64.mCurrentOperation;
+      gContext.mX = gContextF64.mX;
+      gContext.mY = gContextF64.mY;
+      gContext.mWidth = gContextF64.mWidth;
+      gContext.mHeight = gContextF64.mHeight;
+      gContext.mXMax = gContextF64.mXMax;
+      gContext.mYMax = gContextF64.mYMax;
+      gContext.mDisplayRatio = gContextF64.mDisplayRatio;
+      gContext.mIsOrthographic = gContextF64.mIsOrthographic;
+      gContext.mbOverGizmoHotspot = gContextF64.mbOverGizmoHotspot;
+      gContext.mAlternativeWindow = gContextF64.mAlternativeWindow;
+      gContext.mIDStack = gContextF64.mIDStack;
+      gContext.mEditingID = gContextF64.mEditingID;
+      gContext.mOperation = gContextF64.mOperation;
+      gContext.mAllowAxisFlip = gContextF64.mAllowAxisFlip;
+      gContext.mGizmoSizeClipSpace = static_cast<float>(gContextF64.mGizmoSizeClipSpace);
+      gContext.mbUsingBounds = gContextF64.mbUsingBounds;
+   }
+
+   static ImVec2 worldToPosF64(const vec_t_f64& worldPos, const matrix_t_f64& mat, ImVec2 position = ImVec2(gContextF64.mX, gContextF64.mY), ImVec2 size = ImVec2(gContextF64.mWidth, gContextF64.mHeight))
+   {
+      vec_t_f64 trans;
+      trans.TransformPoint(worldPos, mat);
+      if (fabs(trans.w) < DBL_EPSILON)
+      {
+         return ImVec2(-FLT_MAX, -FLT_MAX);
+      }
+      trans *= 0.5 / trans.w;
+      trans += makeVectF64(0.5, 0.5);
+      trans.y = 1.0 - trans.y;
+      trans.x *= size.x;
+      trans.y *= size.y;
+      trans.x += position.x;
+      trans.y += position.y;
+      return ImVec2(static_cast<float>(trans.x), static_cast<float>(trans.y));
+   }
+
+   static void ComputeCameraRayF64(vec_t_f64& rayOrigin, vec_t_f64& rayDir, ImVec2 position = ImVec2(gContextF64.mX, gContextF64.mY), ImVec2 size = ImVec2(gContextF64.mWidth, gContextF64.mHeight))
+   {
+      ImGuiIO& io = ImGui::GetIO();
+
+      matrix_t_f64 viewProjInverse;
+      viewProjInverse.Inverse(gContextF64.mViewMat * gContextF64.mProjectionMat);
+
+      const double mox = ((io.MousePos.x - position.x) / size.x) * 2.0 - 1.0;
+      const double moy = (1.0 - ((io.MousePos.y - position.y) / size.y)) * 2.0 - 1.0;
+
+      const double zNear = gContextF64.mReversed ? (1.0 - DBL_EPSILON) : 0.0;
+      const double zFar = gContextF64.mReversed ? 0.0 : (1.0 - DBL_EPSILON);
+
+      rayOrigin.Transform(makeVectF64(mox, moy, zNear, 1.0), viewProjInverse);
+      rayOrigin *= 1.0 / rayOrigin.w;
+      vec_t_f64 rayEnd;
+      rayEnd.Transform(makeVectF64(mox, moy, zFar, 1.0), viewProjInverse);
+      rayEnd *= 1.0 / rayEnd.w;
+      rayDir = Normalized(rayEnd - rayOrigin);
+   }
+
+   static double GetSegmentLengthClipSpaceF64(const vec_t_f64& start, const vec_t_f64& end, const bool localCoordinates = false)
+   {
+      vec_t_f64 startOfSegment = start;
+      const matrix_t_f64& mvp = localCoordinates ? gContextF64.mMVPLocal : gContextF64.mMVP;
+      startOfSegment.TransformPoint(mvp);
+      if (fabs(startOfSegment.w) > DBL_EPSILON)
+      {
+         startOfSegment *= 1.0 / startOfSegment.w;
+      }
+
+      vec_t_f64 endOfSegment = end;
+      endOfSegment.TransformPoint(mvp);
+      if (fabs(endOfSegment.w) > DBL_EPSILON)
+      {
+         endOfSegment *= 1.0 / endOfSegment.w;
+      }
+
+      vec_t_f64 clipSpaceAxis = endOfSegment - startOfSegment;
+      if (gContextF64.mDisplayRatio < 1.0f)
+         clipSpaceAxis.x *= gContextF64.mDisplayRatio;
+      else
+         clipSpaceAxis.y /= gContextF64.mDisplayRatio;
+      return sqrt(clipSpaceAxis.x * clipSpaceAxis.x + clipSpaceAxis.y * clipSpaceAxis.y);
+   }
+
+   static double GetParallelogramF64(const vec_t_f64& pointO, const vec_t_f64& pointA, const vec_t_f64& pointB)
+   {
+      vec_t_f64 points[] = { pointO, pointA, pointB };
+      for (unsigned int index = 0; index < 3; ++index)
+      {
+         points[index].TransformPoint(gContextF64.mMVP);
+         if (fabs(points[index].w) > DBL_EPSILON)
+         {
+            points[index] *= 1.0 / points[index].w;
+         }
+      }
+      vec_t_f64 segmentA = points[1] - points[0];
+      vec_t_f64 segmentB = points[2] - points[0];
+      segmentA.y /= gContextF64.mDisplayRatio;
+      segmentB.y /= gContextF64.mDisplayRatio;
+      vec_t_f64 segmentAOrtho = makeVectF64(-segmentA.y, segmentA.x);
+      segmentAOrtho.Normalize();
+      double dotProduct = segmentAOrtho.Dot3(segmentB);
+      return sqrt(segmentA.x * segmentA.x + segmentA.y * segmentA.y) * fabs(dotProduct);
+   }
+
+   static vec_t_f64 PointOnSegmentF64(const vec_t_f64& point, const vec_t_f64& vertex1, const vec_t_f64& vertex2)
+   {
+      vec_t_f64 offset = point - vertex1;
+      vec_t_f64 direction;
+
+      direction.Normalize(vertex2 - vertex1);
+      double distance = (vertex2 - vertex1).Length();
+      double projection = direction.Dot3(offset);
+
+      if (projection < 0.0)
+      {
+         return vertex1;
+      }
+
+      if (projection > distance)
+      {
+         return vertex2;
+      }
+
+      return vertex1 + direction * projection;
+   }
+
+   static double IntersectRayPlaneF64(const vec_t_f64& rayOrigin, const vec_t_f64& rayVector, const vec_t_f64& plan)
+   {
+      const double numer = plan.Dot3(rayOrigin) - plan.w;
+      const double denom = plan.Dot3(rayVector);
+
+      if (fabs(denom) < DBL_EPSILON)
+      {
+         return -1.0;
+      }
+
+      return -(numer / denom);
+   }
+
+   static void ComputeTripodAxisAndVisibilityF64(const int axisIndex, vec_t_f64& dirAxis, vec_t_f64& dirPlaneX, vec_t_f64& dirPlaneY, bool& belowAxisLimit, bool& belowPlaneLimit, const bool localCoordinates = false)
+   {
+      dirAxis = directionUnaryF64[axisIndex];
+      dirPlaneX = directionUnaryF64[(axisIndex + 1) % 3];
+      dirPlaneY = directionUnaryF64[(axisIndex + 2) % 3];
+
+      if (gContextF64.mbUsing && (gContextF64.GetCurrentID() == gContextF64.mEditingID))
+      {
+         belowAxisLimit = gContextF64.mBelowAxisLimit[axisIndex] && ((1 << axisIndex) & gContextF64.mAxisMask);
+         belowPlaneLimit = gContextF64.mBelowPlaneLimit[axisIndex] && (((1 << axisIndex) == gContextF64.mAxisMask) || !gContextF64.mAxisMask);
+
+         dirAxis *= gContextF64.mAxisFactor[axisIndex];
+         dirPlaneX *= gContextF64.mAxisFactor[(axisIndex + 1) % 3];
+         dirPlaneY *= gContextF64.mAxisFactor[(axisIndex + 2) % 3];
+      }
+      else
+      {
+         double lenDir = GetSegmentLengthClipSpaceF64(makeVectF64(0.0, 0.0, 0.0), dirAxis, localCoordinates);
+         double lenDirMinus = GetSegmentLengthClipSpaceF64(makeVectF64(0.0, 0.0, 0.0), -dirAxis, localCoordinates);
+
+         double lenDirPlaneX = GetSegmentLengthClipSpaceF64(makeVectF64(0.0, 0.0, 0.0), dirPlaneX, localCoordinates);
+         double lenDirMinusPlaneX = GetSegmentLengthClipSpaceF64(makeVectF64(0.0, 0.0, 0.0), -dirPlaneX, localCoordinates);
+
+         double lenDirPlaneY = GetSegmentLengthClipSpaceF64(makeVectF64(0.0, 0.0, 0.0), dirPlaneY, localCoordinates);
+         double lenDirMinusPlaneY = GetSegmentLengthClipSpaceF64(makeVectF64(0.0, 0.0, 0.0), -dirPlaneY, localCoordinates);
+
+         bool& allowFlip = gContextF64.mAllowAxisFlip;
+         double mulAxis = (allowFlip && lenDir < lenDirMinus && fabs(lenDir - lenDirMinus) > DBL_EPSILON) ? -1.0 : 1.0;
+         double mulAxisX = (allowFlip && lenDirPlaneX < lenDirMinusPlaneX && fabs(lenDirPlaneX - lenDirMinusPlaneX) > DBL_EPSILON) ? -1.0 : 1.0;
+         double mulAxisY = (allowFlip && lenDirPlaneY < lenDirMinusPlaneY && fabs(lenDirPlaneY - lenDirMinusPlaneY) > DBL_EPSILON) ? -1.0 : 1.0;
+         dirAxis *= mulAxis;
+         dirPlaneX *= mulAxisX;
+         dirPlaneY *= mulAxisY;
+
+         double axisLengthInClipSpace = GetSegmentLengthClipSpaceF64(makeVectF64(0.0, 0.0, 0.0), dirAxis * gContextF64.mScreenFactor, localCoordinates);
+         double paraSurf = GetParallelogramF64(makeVectF64(0.0, 0.0, 0.0), dirPlaneX * gContextF64.mScreenFactor, dirPlaneY * gContextF64.mScreenFactor);
+         belowPlaneLimit = (paraSurf > gContextF64.mAxisLimit) && (((1 << axisIndex) == gContextF64.mAxisMask) || !gContextF64.mAxisMask);
+         belowAxisLimit = (axisLengthInClipSpace > gContextF64.mPlaneLimit) && !((1 << axisIndex) & gContextF64.mAxisMask);
+
+         gContextF64.mAxisFactor[axisIndex] = mulAxis;
+         gContextF64.mAxisFactor[(axisIndex + 1) % 3] = mulAxisX;
+         gContextF64.mAxisFactor[(axisIndex + 2) % 3] = mulAxisY;
+         gContextF64.mBelowAxisLimit[axisIndex] = belowAxisLimit;
+         gContextF64.mBelowPlaneLimit[axisIndex] = belowPlaneLimit;
+      }
+   }
+
+   static int GetScaleTypeF64(OPERATION op)
+   {
+      if (gContextF64.mbUsing)
+      {
+         return MT_NONE;
+      }
+      ImGuiIO& io = ImGui::GetIO();
+      int type = MT_NONE;
+
+      if (io.MousePos.x >= gContextF64.mScreenSquareMin.x && io.MousePos.x <= gContextF64.mScreenSquareMax.x &&
+         io.MousePos.y >= gContextF64.mScreenSquareMin.y && io.MousePos.y <= gContextF64.mScreenSquareMax.y &&
+         Contains(op, SCALE))
+      {
+         type = MT_SCALE_XYZ;
+      }
+
+      for (int index = 0; index < 3 && type == MT_NONE; ++index)
+      {
+         if (!Intersects(op, static_cast<OPERATION>(SCALE_X << index)))
+         {
+            continue;
+         }
+         bool isAxisMasked = ((1 << index) & gContextF64.mAxisMask) != 0;
+
+         vec_t_f64 dirPlaneX, dirPlaneY, dirAxis;
+         bool belowAxisLimit, belowPlaneLimit;
+         ComputeTripodAxisAndVisibilityF64(index, dirAxis, dirPlaneX, dirPlaneY, belowAxisLimit, belowPlaneLimit, true);
+         dirAxis.TransformVector(gContextF64.mModelLocal);
+
+         const double len = IntersectRayPlaneF64(gContextF64.mRayOrigin, gContextF64.mRayVector, BuildPlan(gContextF64.mModelLocal.v.position, dirAxis));
+         vec_t_f64 posOnPlan = gContextF64.mRayOrigin + gContextF64.mRayVector * len;
+
+         const double startOffset = Contains(op, static_cast<OPERATION>(TRANSLATE_X << index)) ? 1.0 : 0.1;
+         const double endOffset = Contains(op, static_cast<OPERATION>(TRANSLATE_X << index)) ? 1.4 : 1.0;
+         const ImVec2 posOnPlanScreen = worldToPosF64(posOnPlan, gContextF64.mViewProjection);
+         const ImVec2 axisStartOnScreen = worldToPosF64(gContextF64.mModelLocal.v.position + dirAxis * gContextF64.mScreenFactor * startOffset, gContextF64.mViewProjection);
+         const ImVec2 axisEndOnScreen = worldToPosF64(gContextF64.mModelLocal.v.position + dirAxis * gContextF64.mScreenFactor * endOffset, gContextF64.mViewProjection);
+
+         vec_t_f64 closestPointOnAxis = PointOnSegmentF64(makeVectF64(posOnPlanScreen), makeVectF64(axisStartOnScreen), makeVectF64(axisEndOnScreen));
+         if ((closestPointOnAxis - makeVectF64(posOnPlanScreen)).Length() < 12.0)
+         {
+            if (!isAxisMasked)
+               type = MT_SCALE_X + index;
+         }
+      }
+
+      vec_t_f64 deltaScreen = { io.MousePos.x - gContextF64.mScreenSquareCenter.x, io.MousePos.y - gContextF64.mScreenSquareCenter.y, 0.0, 0.0 };
+      double dist = deltaScreen.Length();
+      if (Contains(op, SCALEU) && dist >= 17.0 && dist < 23.0)
+      {
+         type = MT_SCALE_XYZ;
+      }
+
+      for (int index = 0; index < 3 && type == MT_NONE; ++index)
+      {
+         if (!Intersects(op, static_cast<OPERATION>(SCALE_XU << index)))
+         {
+            continue;
+         }
+
+         vec_t_f64 dirPlaneX, dirPlaneY, dirAxis;
+         bool belowAxisLimit, belowPlaneLimit;
+         ComputeTripodAxisAndVisibilityF64(index, dirAxis, dirPlaneX, dirPlaneY, belowAxisLimit, belowPlaneLimit, true);
+
+         if (belowAxisLimit)
+         {
+            bool hasTranslateOnAxis = Contains(op, static_cast<OPERATION>(TRANSLATE_X << index));
+            double markerScale = hasTranslateOnAxis ? 1.4 : 1.0;
+            ImVec2 worldDirSSpace = worldToPosF64((dirAxis * markerScale) * gContextF64.mScreenFactor, gContextF64.mMVPLocal);
+
+            double distance = sqrt(ImLengthSqr(worldDirSSpace - io.MousePos));
+            if (distance < 12.0)
+            {
+               type = MT_SCALE_X + index;
+            }
+         }
+      }
+      return type;
+   }
+
+   static int GetRotateTypeF64(OPERATION op)
+   {
+      if (gContextF64.mbUsing)
+      {
+         return MT_NONE;
+      }
+
+      bool isNoAxesMasked = !gContextF64.mAxisMask;
+      bool isMultipleAxesMasked = (gContextF64.mAxisMask & (gContextF64.mAxisMask - 1)) != 0;
+
+      ImGuiIO& io = ImGui::GetIO();
+      int type = MT_NONE;
+
+      vec_t_f64 deltaScreen = { io.MousePos.x - gContextF64.mScreenSquareCenter.x, io.MousePos.y - gContextF64.mScreenSquareCenter.y, 0.0, 0.0 };
+      double dist = deltaScreen.Length();
+      if (Intersects(op, ROTATE_SCREEN) && dist >= (gContextF64.mRadiusSquareCenter - 4.0f) && dist < (gContextF64.mRadiusSquareCenter + 4.0f))
+      {
+         if (!isNoAxesMasked)
+            return MT_NONE;
+         type = MT_ROTATE_SCREEN;
+      }
+
+      const vec_t_f64 planNormals[] = { gContextF64.mModel.v.right, gContextF64.mModel.v.up, gContextF64.mModel.v.dir };
+
+      vec_t_f64 modelViewPos;
+      modelViewPos.TransformPoint(gContextF64.mModel.v.position, gContextF64.mViewMat);
+
+      for (int index = 0; index < 3 && type == MT_NONE; ++index)
+      {
+         if (!Intersects(op, static_cast<OPERATION>(ROTATE_X << index)))
+         {
+            continue;
+         }
+         bool isAxisMasked = ((1 << index) & gContextF64.mAxisMask) != 0;
+         vec_t_f64 pickupPlan = BuildPlan(gContextF64.mModel.v.position, planNormals[index]);
+
+         const double len = IntersectRayPlaneF64(gContextF64.mRayOrigin, gContextF64.mRayVector, pickupPlan);
+         const vec_t_f64 intersectWorldPos = gContextF64.mRayOrigin + gContextF64.mRayVector * len;
+         vec_t_f64 intersectViewPos;
+         intersectViewPos.TransformPoint(intersectWorldPos, gContextF64.mViewMat);
+
+         if (ImAbs(modelViewPos.z) - ImAbs(intersectViewPos.z) < -DBL_EPSILON)
+         {
+            continue;
+         }
+
+         const vec_t_f64 localPos = intersectWorldPos - gContextF64.mModel.v.position;
+         vec_t_f64 idealPosOnCircle = Normalized(localPos);
+         idealPosOnCircle.TransformVector(gContextF64.mModelInverse);
+         const ImVec2 idealPosOnCircleScreen = worldToPosF64(idealPosOnCircle * rotationDisplayFactor * gContextF64.mScreenFactor, gContextF64.mMVP);
+
+         const ImVec2 distanceOnScreen = idealPosOnCircleScreen - io.MousePos;
+         const double distance = makeVectF64(distanceOnScreen).Length();
+         if (distance < 8.0)
+         {
+            if ((!isAxisMasked || isMultipleAxesMasked) && !isNoAxesMasked)
+               break;
+            type = MT_ROTATE_X + index;
+         }
+      }
+
+      return type;
+   }
+
+   static int GetMoveTypeF64(OPERATION op)
+   {
+      if (!Intersects(op, TRANSLATE) || gContextF64.mbUsing || !gContextF64.mbMouseOver)
+      {
+         return MT_NONE;
+      }
+
+      bool isNoAxesMasked = !gContextF64.mAxisMask;
+      bool isMultipleAxesMasked = (gContextF64.mAxisMask & (gContextF64.mAxisMask - 1)) != 0;
+
+      ImGuiIO& io = ImGui::GetIO();
+      int type = MT_NONE;
+
+      if (io.MousePos.x >= gContextF64.mScreenSquareMin.x && io.MousePos.x <= gContextF64.mScreenSquareMax.x &&
+         io.MousePos.y >= gContextF64.mScreenSquareMin.y && io.MousePos.y <= gContextF64.mScreenSquareMax.y &&
+         Contains(op, TRANSLATE))
+      {
+         type = MT_MOVE_SCREEN;
+      }
+
+      const vec_t_f64 screenCoord = makeVectF64(io.MousePos - ImVec2(gContextF64.mX, gContextF64.mY));
+
+      for (int index = 0; index < 3 && type == MT_NONE; ++index)
+      {
+         bool isAxisMasked = ((1 << index) & gContextF64.mAxisMask) != 0;
+         vec_t_f64 dirPlaneX, dirPlaneY, dirAxis;
+         bool belowAxisLimit, belowPlaneLimit;
+         ComputeTripodAxisAndVisibilityF64(index, dirAxis, dirPlaneX, dirPlaneY, belowAxisLimit, belowPlaneLimit);
+         dirAxis.TransformVector(gContextF64.mModel);
+         dirPlaneX.TransformVector(gContextF64.mModel);
+         dirPlaneY.TransformVector(gContextF64.mModel);
+
+         const double len = IntersectRayPlaneF64(gContextF64.mRayOrigin, gContextF64.mRayVector, BuildPlan(gContextF64.mModel.v.position, dirAxis));
+         vec_t_f64 posOnPlan = gContextF64.mRayOrigin + gContextF64.mRayVector * len;
+
+         const ImVec2 axisStartOnScreen = worldToPosF64(gContextF64.mModel.v.position + dirAxis * gContextF64.mScreenFactor * 0.1, gContextF64.mViewProjection) - ImVec2(gContextF64.mX, gContextF64.mY);
+         const ImVec2 axisEndOnScreen = worldToPosF64(gContextF64.mModel.v.position + dirAxis * gContextF64.mScreenFactor, gContextF64.mViewProjection) - ImVec2(gContextF64.mX, gContextF64.mY);
+
+         vec_t_f64 closestPointOnAxis = PointOnSegmentF64(screenCoord, makeVectF64(axisStartOnScreen), makeVectF64(axisEndOnScreen));
+         if ((closestPointOnAxis - screenCoord).Length() < 12.0 && Intersects(op, static_cast<OPERATION>(TRANSLATE_X << index)))
+         {
+            if (isAxisMasked)
+               break;
+            type = MT_MOVE_X + index;
+         }
+
+         const double dx = dirPlaneX.Dot3((posOnPlan - gContextF64.mModel.v.position) * (1.0 / gContextF64.mScreenFactor));
+         const double dy = dirPlaneY.Dot3((posOnPlan - gContextF64.mModel.v.position) * (1.0 / gContextF64.mScreenFactor));
+         if (belowPlaneLimit && dx >= quadUV[0] && dx <= quadUV[4] && dy >= quadUV[1] && dy <= quadUV[3] && Contains(op, TRANSLATE_PLANS[index]))
+         {
+            if ((!isAxisMasked || isMultipleAxesMasked) && !isNoAxesMasked)
+               break;
+            type = MT_MOVE_YZ + index;
+         }
+      }
+      return type;
+   }
+
+   static void ComputeContextF64(const double* view, const double* projection, double* matrix, MODE mode)
+   {
+      gContextF64.mMode = mode;
+      gContextF64.mViewMat = *(matrix_t_f64*)view;
+      gContextF64.mProjectionMat = *(matrix_t_f64*)projection;
+      gContextF64.mbMouseOver = IsHoveringWindow();
+
+      gContextF64.mModelLocal = *(matrix_t_f64*)matrix;
+      gContextF64.mModelLocal.OrthoNormalize();
+
+      if (mode == LOCAL)
+      {
+         gContextF64.mModel = gContextF64.mModelLocal;
+      }
+      else
+      {
+         gContextF64.mModel.Translation(((matrix_t_f64*)matrix)->v.position);
+      }
+      gContextF64.mModelSource = *(matrix_t_f64*)matrix;
+      gContextF64.mModelScaleOrigin.Set(gContextF64.mModelSource.v.right.Length(), gContextF64.mModelSource.v.up.Length(), gContextF64.mModelSource.v.dir.Length());
+
+      gContextF64.mModelInverse.Inverse(gContextF64.mModel);
+      gContextF64.mModelSourceInverse.Inverse(gContextF64.mModelSource);
+      gContextF64.mViewProjection = gContextF64.mViewMat * gContextF64.mProjectionMat;
+      gContextF64.mMVP = gContextF64.mModel * gContextF64.mViewProjection;
+      gContextF64.mMVPLocal = gContextF64.mModelLocal * gContextF64.mViewProjection;
+
+      matrix_t_f64 viewInverse;
+      viewInverse.Inverse(gContextF64.mViewMat);
+      gContextF64.mCameraDir = viewInverse.v.dir;
+      gContextF64.mCameraEye = viewInverse.v.position;
+      gContextF64.mCameraRight = viewInverse.v.right;
+      gContextF64.mCameraUp = viewInverse.v.up;
+
+      vec_t_f64 nearPos;
+      vec_t_f64 farPos;
+      nearPos.Transform(makeVectF64(0.0, 0.0, 1.0, 1.0), gContextF64.mProjectionMat);
+      farPos.Transform(makeVectF64(0.0, 0.0, 2.0, 1.0), gContextF64.mProjectionMat);
+      gContextF64.mReversed = (nearPos.z / nearPos.w) > (farPos.z / farPos.w);
+
+      vec_t_f64 rightViewInverse = viewInverse.v.right;
+      rightViewInverse.TransformVector(gContextF64.mModelInverse);
+      double rightLength = GetSegmentLengthClipSpaceF64(makeVectF64(0.0, 0.0), rightViewInverse);
+      gContextF64.mScreenFactor = gContextF64.mGizmoSizeClipSpace / rightLength;
+
+      ImVec2 centerScreenSpace = worldToPosF64(makeVectF64(0.0, 0.0), gContextF64.mMVP);
+      gContextF64.mScreenSquareCenter = centerScreenSpace;
+      gContextF64.mScreenSquareMin = ImVec2(centerScreenSpace.x - 10.0f, centerScreenSpace.y - 10.0f);
+      gContextF64.mScreenSquareMax = ImVec2(centerScreenSpace.x + 10.0f, centerScreenSpace.y + 10.0f);
+
+      ComputeCameraRayF64(gContextF64.mRayOrigin, gContextF64.mRayVector);
+   }
+
+   static void ComputeSnap(double* value, double snap)
+   {
+      if (snap <= DBL_EPSILON)
+      {
+         return;
+      }
+
+      double modulo = fmod(*value, snap);
+      double moduloRatio = fabs(modulo) / snap;
+      if (moduloRatio < snapTension)
+      {
+         *value -= modulo;
+      }
+      else if (moduloRatio > (1.0 - snapTension))
+      {
+         *value = *value - modulo + snap * ((*value < 0.0) ? -1.0 : 1.0);
+      }
+   }
+
+   static void ComputeSnap(vec_t_f64& value, const double* snap)
+   {
+      for (int index = 0; index < 3; ++index)
+      {
+         ComputeSnap(&value[index], snap[index]);
+      }
+   }
+
+   static double ComputeAngleOnPlanF64()
+   {
+      const double len = IntersectRayPlaneF64(gContextF64.mRayOrigin, gContextF64.mRayVector, gContextF64.mTranslationPlan);
+      vec_t_f64 localPos = Normalized(gContextF64.mRayOrigin + gContextF64.mRayVector * len - gContextF64.mModel.v.position);
+
+      vec_t_f64 perpendicularVector;
+      perpendicularVector.Cross(gContextF64.mRotationVectorSource, gContextF64.mTranslationPlan);
+      perpendicularVector.Normalize();
+      double acosAngle = Clamp(Dot(localPos, gContextF64.mRotationVectorSource), -1.0, 1.0);
+      double angle = acos(acosAngle);
+      angle *= (Dot(localPos, perpendicularVector) < 0.0) ? 1.0 : -1.0;
+      return angle;
+   }
+
+   static bool HandleTranslationF64(double* matrix, double* deltaMatrix, OPERATION op, int& type, const double* snap)
+   {
+      if (!Intersects(op, TRANSLATE) || type != MT_NONE)
+      {
+         return false;
+      }
+      const ImGuiIO& io = ImGui::GetIO();
+      const bool applyRotationLocaly = gContextF64.mMode == LOCAL || type == MT_MOVE_SCREEN;
+      bool modified = false;
+
+      if (gContextF64.mbUsing && (gContextF64.GetCurrentID() == gContextF64.mEditingID) && IsTranslateType(gContextF64.mCurrentOperation))
+      {
+#if IMGUI_VERSION_NUM >= 18723
+         ImGui::SetNextFrameWantCaptureMouse(true);
+#else
+         ImGui::CaptureMouseFromApp();
+#endif
+         const double signedLength = IntersectRayPlaneF64(gContextF64.mRayOrigin, gContextF64.mRayVector, gContextF64.mTranslationPlan);
+         const double len = fabs(signedLength);
+         const vec_t_f64 newPos = gContextF64.mRayOrigin + gContextF64.mRayVector * len;
+
+         const vec_t_f64 newOrigin = newPos - gContextF64.mRelativeOrigin * gContextF64.mScreenFactor;
+         vec_t_f64 delta = newOrigin - gContextF64.mModel.v.position;
+
+         if (gContextF64.mCurrentOperation >= MT_MOVE_X && gContextF64.mCurrentOperation <= MT_MOVE_Z)
+         {
+            const int axisIndex = gContextF64.mCurrentOperation - MT_MOVE_X;
+            const vec_t_f64& axisValue = gContextF64.mModel.component[axisIndex];
+            const double lengthOnAxis = Dot(axisValue, delta);
+            delta = axisValue * lengthOnAxis;
+         }
+
+         if (snap)
+         {
+            vec_t_f64 cumulativeDelta = gContextF64.mModel.v.position + delta - gContextF64.mMatrixOrigin;
+            if (applyRotationLocaly)
+            {
+               matrix_t_f64 modelSourceNormalized = gContextF64.mModelSource;
+               modelSourceNormalized.OrthoNormalize();
+               matrix_t_f64 modelSourceNormalizedInverse;
+               modelSourceNormalizedInverse.Inverse(modelSourceNormalized);
+               cumulativeDelta.TransformVector(modelSourceNormalizedInverse);
+               ComputeSnap(cumulativeDelta, snap);
+               cumulativeDelta.TransformVector(modelSourceNormalized);
+            }
+            else
+            {
+               ComputeSnap(cumulativeDelta, snap);
+            }
+            delta = gContextF64.mMatrixOrigin + cumulativeDelta - gContextF64.mModel.v.position;
+         }
+
+         if (delta != gContextF64.mTranslationLastDelta)
+         {
+            modified = true;
+         }
+         gContextF64.mTranslationLastDelta = delta;
+
+         matrix_t_f64 deltaMatrixTranslation;
+         deltaMatrixTranslation.Translation(delta);
+         if (deltaMatrix)
+         {
+            memcpy(deltaMatrix, deltaMatrixTranslation.m16, sizeof(double) * 16);
+         }
+
+         const matrix_t_f64 result = gContextF64.mModelSource * deltaMatrixTranslation;
+         *(matrix_t_f64*)matrix = result;
+
+         if (!io.MouseDown[0])
+         {
+            gContextF64.mbUsing = false;
+         }
+
+         type = gContextF64.mCurrentOperation;
+      }
+      else
+      {
+         type = gContextF64.mbOverGizmoHotspot ? MT_NONE : GetMoveTypeF64(op);
+         gContextF64.mbOverGizmoHotspot |= type != MT_NONE;
+         if (type != MT_NONE)
+         {
+#if IMGUI_VERSION_NUM >= 18723
+            ImGui::SetNextFrameWantCaptureMouse(true);
+#else
+            ImGui::CaptureMouseFromApp();
+#endif
+         }
+         if (CanActivate() && type != MT_NONE)
+         {
+            gContextF64.mbUsing = true;
+            gContextF64.mEditingID = gContextF64.GetCurrentID();
+            gContextF64.mCurrentOperation = type;
+            vec_t_f64 movePlanNormal[] = { gContextF64.mModel.v.right, gContextF64.mModel.v.up, gContextF64.mModel.v.dir,
+               gContextF64.mModel.v.right, gContextF64.mModel.v.up, gContextF64.mModel.v.dir,
+               -gContextF64.mCameraDir };
+
+            vec_t_f64 cameraToModelNormalized = Normalized(gContextF64.mModel.v.position - gContextF64.mCameraEye);
+            for (unsigned int index = 0; index < 3; ++index)
+            {
+               vec_t_f64 orthoVector = Cross(movePlanNormal[index], cameraToModelNormalized);
+               movePlanNormal[index].Cross(orthoVector);
+               movePlanNormal[index].Normalize();
+            }
+            gContextF64.mTranslationPlan = BuildPlan(gContextF64.mModel.v.position, movePlanNormal[type - MT_MOVE_X]);
+            const double len = IntersectRayPlaneF64(gContextF64.mRayOrigin, gContextF64.mRayVector, gContextF64.mTranslationPlan);
+            gContextF64.mTranslationPlanOrigin = gContextF64.mRayOrigin + gContextF64.mRayVector * len;
+            gContextF64.mMatrixOrigin = gContextF64.mModel.v.position;
+            gContextF64.mRelativeOrigin = (gContextF64.mTranslationPlanOrigin - gContextF64.mModel.v.position) * (1.0 / gContextF64.mScreenFactor);
+         }
+      }
+      return modified;
+   }
+
+   static bool HandleScaleF64(double* matrix, double* deltaMatrix, OPERATION op, int& type, const double* snap)
+   {
+      if ((!Intersects(op, SCALE) && !Intersects(op, SCALEU)) || type != MT_NONE || !gContextF64.mbMouseOver)
+      {
+         return false;
+      }
+      ImGuiIO& io = ImGui::GetIO();
+      bool modified = false;
+
+      if (!gContextF64.mbUsing)
+      {
+         type = gContextF64.mbOverGizmoHotspot ? MT_NONE : GetScaleTypeF64(op);
+         gContextF64.mbOverGizmoHotspot |= type != MT_NONE;
+
+         if (type != MT_NONE)
+         {
+#if IMGUI_VERSION_NUM >= 18723
+            ImGui::SetNextFrameWantCaptureMouse(true);
+#else
+            ImGui::CaptureMouseFromApp();
+#endif
+         }
+         if (CanActivate() && type != MT_NONE)
+         {
+            gContextF64.mbUsing = true;
+            gContextF64.mEditingID = gContextF64.GetCurrentID();
+            gContextF64.mCurrentOperation = type;
+            const vec_t_f64 movePlanNormal[] = { gContextF64.mModelLocal.v.up, gContextF64.mModelLocal.v.dir, gContextF64.mModelLocal.v.right, gContextF64.mModelLocal.v.dir, gContextF64.mModelLocal.v.up, gContextF64.mModelLocal.v.right, -gContextF64.mCameraDir };
+
+            gContextF64.mTranslationPlan = BuildPlan(gContextF64.mModelLocal.v.position, movePlanNormal[type - MT_SCALE_X]);
+            const double len = IntersectRayPlaneF64(gContextF64.mRayOrigin, gContextF64.mRayVector, gContextF64.mTranslationPlan);
+            gContextF64.mTranslationPlanOrigin = gContextF64.mRayOrigin + gContextF64.mRayVector * len;
+            gContextF64.mMatrixOrigin = gContextF64.mModelLocal.v.position;
+            gContextF64.mScale.Set(1.0, 1.0, 1.0);
+            gContextF64.mRelativeOrigin = (gContextF64.mTranslationPlanOrigin - gContextF64.mModelLocal.v.position) * (1.0 / gContextF64.mScreenFactor);
+            gContextF64.mScaleValueOrigin = makeVectF64(gContextF64.mModelSource.v.right.Length(), gContextF64.mModelSource.v.up.Length(), gContextF64.mModelSource.v.dir.Length());
+            gContextF64.mSaveMousePosx = io.MousePos.x;
+         }
+      }
+      if (gContextF64.mbUsing && (gContextF64.GetCurrentID() == gContextF64.mEditingID) && IsScaleType(gContextF64.mCurrentOperation))
+      {
+#if IMGUI_VERSION_NUM >= 18723
+         ImGui::SetNextFrameWantCaptureMouse(true);
+#else
+         ImGui::CaptureMouseFromApp();
+#endif
+         const double len = IntersectRayPlaneF64(gContextF64.mRayOrigin, gContextF64.mRayVector, gContextF64.mTranslationPlan);
+         vec_t_f64 newPos = gContextF64.mRayOrigin + gContextF64.mRayVector * len;
+         vec_t_f64 newOrigin = newPos - gContextF64.mRelativeOrigin * gContextF64.mScreenFactor;
+         vec_t_f64 delta = newOrigin - gContextF64.mModelLocal.v.position;
+
+         if (gContextF64.mCurrentOperation >= MT_SCALE_X && gContextF64.mCurrentOperation <= MT_SCALE_Z)
+         {
+            int axisIndex = gContextF64.mCurrentOperation - MT_SCALE_X;
+            const vec_t_f64& axisValue = gContextF64.mModelLocal.component[axisIndex];
+            double lengthOnAxis = Dot(axisValue, delta);
+            delta = axisValue * lengthOnAxis;
+
+            vec_t_f64 baseVector = gContextF64.mTranslationPlanOrigin - gContextF64.mModelLocal.v.position;
+            double ratio = Dot(axisValue, baseVector + delta) / Dot(axisValue, baseVector);
+
+            gContextF64.mScale[axisIndex] = max(ratio, 0.001);
+         }
+         else
+         {
+            double scaleDelta = (io.MousePos.x - gContextF64.mSaveMousePosx) * 0.01;
+            gContextF64.mScale.Set(max(1.0 + scaleDelta, 0.001));
+         }
+
+         if (snap)
+         {
+            double scaleSnap[] = { snap[0], snap[0], snap[0] };
+            ComputeSnap(gContextF64.mScale, scaleSnap);
+         }
+
+         for (int index = 0; index < 3; ++index)
+            gContextF64.mScale[index] = max(gContextF64.mScale[index], 0.001);
+
+         if (gContextF64.mScaleLast != gContextF64.mScale)
+         {
+            modified = true;
+         }
+         gContextF64.mScaleLast = gContextF64.mScale;
+
+         matrix_t_f64 deltaMatrixScale;
+         deltaMatrixScale.Scale(gContextF64.mScale * gContextF64.mScaleValueOrigin);
+
+         matrix_t_f64 result = deltaMatrixScale * gContextF64.mModelLocal;
+         *(matrix_t_f64*)matrix = result;
+
+         if (deltaMatrix)
+         {
+            vec_t_f64 deltaScale = gContextF64.mScale * gContextF64.mScaleValueOrigin;
+
+            vec_t_f64 originalScaleDivider;
+            originalScaleDivider.x = 1.0 / gContextF64.mModelScaleOrigin.x;
+            originalScaleDivider.y = 1.0 / gContextF64.mModelScaleOrigin.y;
+            originalScaleDivider.z = 1.0 / gContextF64.mModelScaleOrigin.z;
+
+            deltaScale = deltaScale * originalScaleDivider;
+
+            deltaMatrixScale.Scale(deltaScale);
+            memcpy(deltaMatrix, deltaMatrixScale.m16, sizeof(double) * 16);
+         }
+
+         if (!io.MouseDown[0])
+         {
+            gContextF64.mbUsing = false;
+            gContextF64.mScale.Set(1.0, 1.0, 1.0);
+         }
+
+         type = gContextF64.mCurrentOperation;
+      }
+      return modified;
+   }
+
+   static bool HandleRotationF64(double* matrix, double* deltaMatrix, OPERATION op, int& type, const double* snap)
+   {
+      if (!Intersects(op, ROTATE) || type != MT_NONE || !gContextF64.mbMouseOver)
+      {
+         return false;
+      }
+      ImGuiIO& io = ImGui::GetIO();
+      bool applyRotationLocaly = gContextF64.mMode == LOCAL;
+      bool modified = false;
+
+      if (!gContextF64.mbUsing)
+      {
+         type = gContextF64.mbOverGizmoHotspot ? MT_NONE : GetRotateTypeF64(op);
+         gContextF64.mbOverGizmoHotspot |= type != MT_NONE;
+
+         if (type != MT_NONE)
+         {
+#if IMGUI_VERSION_NUM >= 18723
+            ImGui::SetNextFrameWantCaptureMouse(true);
+#else
+            ImGui::CaptureMouseFromApp();
+#endif
+         }
+
+         if (type == MT_ROTATE_SCREEN)
+         {
+            applyRotationLocaly = true;
+         }
+
+         if (CanActivate() && type != MT_NONE)
+         {
+            gContextF64.mbUsing = true;
+            gContextF64.mEditingID = gContextF64.GetCurrentID();
+            gContextF64.mCurrentOperation = type;
+            const vec_t_f64 rotatePlanNormal[] = { gContextF64.mModel.v.right, gContextF64.mModel.v.up, gContextF64.mModel.v.dir, -gContextF64.mCameraDir };
+            if (applyRotationLocaly)
+            {
+               gContextF64.mTranslationPlan = BuildPlan(gContextF64.mModel.v.position, rotatePlanNormal[type - MT_ROTATE_X]);
+            }
+            else
+            {
+               gContextF64.mTranslationPlan = BuildPlan(gContextF64.mModelSource.v.position, directionUnaryF64[type - MT_ROTATE_X]);
+            }
+
+            const double len = IntersectRayPlaneF64(gContextF64.mRayOrigin, gContextF64.mRayVector, gContextF64.mTranslationPlan);
+            vec_t_f64 localPos = gContextF64.mRayOrigin + gContextF64.mRayVector * len - gContextF64.mModel.v.position;
+            gContextF64.mRotationVectorSource = Normalized(localPos);
+            gContextF64.mRotationAngleOrigin = ComputeAngleOnPlanF64();
+         }
+      }
+
+      if (gContextF64.mbUsing && (gContextF64.GetCurrentID() == gContextF64.mEditingID) && IsRotateType(gContextF64.mCurrentOperation))
+      {
+#if IMGUI_VERSION_NUM >= 18723
+         ImGui::SetNextFrameWantCaptureMouse(true);
+#else
+         ImGui::CaptureMouseFromApp();
+#endif
+         gContextF64.mRotationAngle = ComputeAngleOnPlanF64();
+         if (snap)
+         {
+            double snapInRadian = snap[0] * DEG2RAD;
+            ComputeSnap(&gContextF64.mRotationAngle, snapInRadian);
+         }
+         vec_t_f64 rotationAxisLocalSpace;
+
+         rotationAxisLocalSpace.TransformVector(makeVectF64(gContextF64.mTranslationPlan.x, gContextF64.mTranslationPlan.y, gContextF64.mTranslationPlan.z, 0.0), gContextF64.mModelInverse);
+         rotationAxisLocalSpace.Normalize();
+
+         matrix_t_f64 deltaRotation;
+         deltaRotation.RotationAxis(rotationAxisLocalSpace, gContextF64.mRotationAngle - gContextF64.mRotationAngleOrigin);
+         if (gContextF64.mRotationAngle != gContextF64.mRotationAngleOrigin)
+         {
+            modified = true;
+         }
+         gContextF64.mRotationAngleOrigin = gContextF64.mRotationAngle;
+
+         matrix_t_f64 scaleOrigin;
+         scaleOrigin.Scale(gContextF64.mModelScaleOrigin);
+
+         if (applyRotationLocaly)
+         {
+            *(matrix_t_f64*)matrix = scaleOrigin * deltaRotation * gContextF64.mModelLocal;
+         }
+         else
+         {
+            matrix_t_f64 result = gContextF64.mModelSource;
+            result.v.position.Set(0.0);
+
+            *(matrix_t_f64*)matrix = result * deltaRotation;
+            ((matrix_t_f64*)matrix)->v.position = gContextF64.mModelSource.v.position;
+         }
+
+         if (deltaMatrix)
+         {
+            *(matrix_t_f64*)deltaMatrix = gContextF64.mModelInverse * deltaRotation * gContextF64.mModel;
+         }
+
+         if (!io.MouseDown[0])
+         {
+            gContextF64.mbUsing = false;
+            gContextF64.mEditingID = -1;
+         }
+         type = gContextF64.mCurrentOperation;
+      }
+      return modified;
+   }
+
    bool Manipulate(const float* view, const float* projection, OPERATION operation, MODE mode, float* matrix, float* deltaMatrix, const float* snap, const float* localBounds, const float* boundsSnap)
    {
       gContext.mDrawList->PushClipRect (ImVec2 (gContext.mX, gContext.mY), ImVec2 (gContext.mX + gContext.mWidth, gContext.mY + gContext.mHeight), false);
@@ -2726,6 +3819,82 @@ namespace IMGUIZMO_NAMESPACE
       }
 
       gContext.mDrawList->PopClipRect ();
+      return manipulated;
+   }
+
+   bool ManipulateF64(const double* view, const double* projection, OPERATION operation, MODE mode, double* matrix, double* deltaMatrix, const double* snap, const double* localBounds, const double* boundsSnap)
+   {
+      static const int matrixElementCount = 16;
+      static const int snapElementCount = 3;
+      static const int localBoundsElementCount = 6;
+
+      SyncManipulateConfigToF64();
+      gContextF64.mDrawList->PushClipRect(ImVec2(gContextF64.mX, gContextF64.mY), ImVec2(gContextF64.mX + gContextF64.mWidth, gContextF64.mY + gContextF64.mHeight), false);
+
+      ComputeContextF64(view, projection, matrix, (operation & SCALE) ? LOCAL : mode);
+      SyncContextF64ToF32Shadow();
+
+      if (deltaMatrix)
+      {
+         ((matrix_t_f64*)deltaMatrix)->SetToIdentity();
+      }
+
+      vec_t_f64 camSpacePosition;
+      camSpacePosition.TransformPoint(makeVectF64(0.0, 0.0, 0.0), gContextF64.mMVP);
+      if (!gContextF64.mIsOrthographic && camSpacePosition.z < 0.001 && !gContextF64.mbUsing)
+      {
+         gContextF64.mDrawList->PopClipRect();
+         return false;
+      }
+
+      int type = MT_NONE;
+      bool manipulated = false;
+      if (gContextF64.mbEnable)
+      {
+         if (!gContextF64.mbUsingBounds)
+         {
+            manipulated = HandleTranslationF64(matrix, deltaMatrix, operation, type, snap) ||
+                          HandleScaleF64(matrix, deltaMatrix, operation, type, snap) ||
+                          HandleRotationF64(matrix, deltaMatrix, operation, type, snap);
+         }
+      }
+
+      ComputeContextF64(view, projection, matrix, (operation & SCALE) ? LOCAL : mode);
+      gContextF64.mOperation = operation;
+      SyncContextF64ToF32Shadow();
+
+      if (localBounds && !gContextF64.mbUsing)
+      {
+         float localBoundsF32[localBoundsElementCount];
+         float boundsSnapF32[snapElementCount];
+         float matrixF32[matrixElementCount];
+         CopyF64ToF32(localBounds, localBoundsF32, localBoundsElementCount);
+         CopyF64ToF32(matrix, matrixF32, matrixElementCount);
+         if (boundsSnap)
+         {
+            CopyF64ToF32(boundsSnap, boundsSnapF32, snapElementCount);
+         }
+
+         const bool boundsManipulated = HandleAndDrawLocalBounds(localBoundsF32, (matrix_t*)matrixF32, boundsSnap ? boundsSnapF32 : NULL, operation);
+         if (boundsManipulated)
+         {
+            CopyF32ToF64(matrixF32, matrix, matrixElementCount);
+            manipulated = true;
+            ComputeContextF64(view, projection, matrix, (operation & SCALE) ? LOCAL : mode);
+            gContextF64.mOperation = operation;
+            SyncContextF64ToF32Shadow();
+         }
+      }
+
+      if (!gContextF64.mbUsingBounds)
+      {
+         DrawRotationGizmo(operation, type);
+         DrawTranslationGizmo(operation, type);
+         DrawScaleGizmo(operation, type);
+         DrawScaleUniveralGizmo(operation, type);
+      }
+
+      gContextF64.mDrawList->PopClipRect();
       return manipulated;
    }
 
